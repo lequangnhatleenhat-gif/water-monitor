@@ -1,0 +1,18 @@
+{
+  "name": "Water Monitor",
+  "short_name": "Water Monitor",
+  "description": "Giám sát mực nước và cảnh báo sạt lở",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07172e",
+  "theme_color": "#07172e",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -9,6 +9,6 @@ public class DashboardController {
 
     @GetMapping("/")
     public String dashboard() {
-        return "index";
+        return "forward:/index.html";
     }
 }

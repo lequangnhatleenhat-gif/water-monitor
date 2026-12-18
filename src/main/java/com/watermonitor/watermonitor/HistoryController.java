@@ -4,46 +4,72 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api")
 public class HistoryController {
 
-    // Quá 30 giây không nhận được gói nào từ ESP32 => coi là mất kết nối
-    // (ESP32 gửi heartbeat mỗi 10 giây)
     private static final long CONNECTION_TIMEOUT_MS = 30_000;
 
-    private final List<HistoryEvent> history = new ArrayList<>();
+    private final HistoryEventRepository historyRepo;
     private String lastStatus = "";
 
-    // Dữ liệu mới nhất từ ESP32
+    public HistoryController(HistoryEventRepository historyRepo) {
+        this.historyRepo = historyRepo;
+    }
+
     private long lastSeenMillis = 0;
     private String currentStatus = "SAFE";
     private double currentWaterLevel = 0;
     private boolean waterSensorOk = true;
     private boolean tiltSensorOk = true;
+    private boolean pumpRunning = false;
+    private double tiltX = 0;
+    private double tiltY = 0;
+
+    // Điều khiển & cấu hình ngưỡng từ Web/App
+    private String pumpMode = "AUTO"; // AUTO | ON | OFF
+    private double waterThreshold = 70.0;
+    private double tiltThreshold = 5.0;
 
     private final DateTimeFormatter formatter =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
-    // ESP32 gửi: {"status":"SAFE","waterLevel":12.3,"waterSensorOk":true,"tiltSensorOk":true}
     public record StatusRequest(
             String status,
             Double waterLevel,
             Boolean waterSensorOk,
-            Boolean tiltSensorOk
+            Boolean tiltSensorOk,
+            Boolean pumpRunning,
+            Double tiltX,
+            Double tiltY
     ) {}
 
-    // Trang web nhận từ GET /api/status
     public record StatusResponse(
             boolean connected,
             String status,
             double waterLevel,
             boolean waterSensorOk,
-            boolean tiltSensorOk
+            boolean tiltSensorOk,
+            boolean pumpRunning,
+            double tiltX,
+            double tiltY,
+            String pumpMode,
+            double waterThreshold,
+            double tiltThreshold
+    ) {}
+
+    public record ControlRequest(
+            String pumpMode,
+            Double waterThreshold,
+            Double tiltThreshold
+    ) {}
+
+    public record ControlResponse(
+            String pumpMode,
+            double waterThreshold,
+            double tiltThreshold
     ) {}
 
     public record HistoryEvent(
@@ -69,16 +95,24 @@ public class HistoryController {
             return "Unknown status";
         }
 
-        // Cập nhật dữ liệu mới nhất + thời điểm nhận (heartbeat)
         lastSeenMillis = System.currentTimeMillis();
         currentStatus = status;
         currentWaterLevel = request.waterLevel() != null ? request.waterLevel() : 0;
         waterSensorOk = request.waterSensorOk() == null || request.waterSensorOk();
         tiltSensorOk = request.tiltSensorOk() == null || request.tiltSensorOk();
+        tiltX = request.tiltX() != null ? request.tiltX() : 0;
+        tiltY = request.tiltY() != null ? request.tiltY() : 0;
+        if (request.pumpRunning() != null) {
+            pumpRunning = request.pumpRunning();
+        } else if ("ON".equals(pumpMode)) {
+            pumpRunning = true;
+        } else if ("OFF".equals(pumpMode)) {
+            pumpRunning = false;
+        } else {
+            pumpRunning = currentWaterLevel > waterThreshold;
+        }
 
-        // Chỉ ghi lịch sử khi trạng thái thay đổi
         if (!status.equals(lastStatus)) {
-
             String message = switch (status) {
                 case "SAFE" -> "An toàn";
                 case "FLOOD" -> "Ngập";
@@ -91,19 +125,13 @@ public class HistoryController {
                     ZoneId.of("Asia/Ho_Chi_Minh")
             ).format(formatter);
 
-            history.add(new HistoryEvent(time, status, message));
-
-            if (history.size() > 500) {
-                history.remove(0);
-            }
-
+            historyRepo.save(new HistoryEventEntity(time, status, message));
             lastStatus = status;
         }
 
         return "OK";
     }
 
-    // Trang web gọi mỗi 2 giây
     @GetMapping("/status")
     public synchronized StatusResponse getStatus() {
         boolean connected = lastSeenMillis > 0
@@ -114,14 +142,46 @@ public class HistoryController {
                 currentStatus,
                 currentWaterLevel,
                 waterSensorOk,
-                tiltSensorOk
+                tiltSensorOk,
+                pumpRunning,
+                tiltX,
+                tiltY,
+                pumpMode,
+                waterThreshold,
+                tiltThreshold
         );
+    }
+
+    @GetMapping("/control")
+    public synchronized ControlResponse getControl() {
+        return new ControlResponse(pumpMode, waterThreshold, tiltThreshold);
+    }
+
+    @PostMapping("/control")
+    public synchronized ControlResponse updateControl(@RequestBody ControlRequest request) {
+        if (request != null) {
+            if (request.pumpMode() != null) {
+                String mode = request.pumpMode().toUpperCase();
+                if (mode.equals("AUTO") || mode.equals("ON") || mode.equals("OFF")) {
+                    pumpMode = mode;
+                    if (mode.equals("ON")) pumpRunning = true;
+                    if (mode.equals("OFF")) pumpRunning = false;
+                }
+            }
+            if (request.waterThreshold() != null) {
+                waterThreshold = Math.max(10.0, Math.min(95.0, request.waterThreshold()));
+            }
+            if (request.tiltThreshold() != null) {
+                tiltThreshold = Math.max(1.0, Math.min(45.0, request.tiltThreshold()));
+            }
+        }
+        return new ControlResponse(pumpMode, waterThreshold, tiltThreshold);
     }
 
     @GetMapping("/history")
     public synchronized List<HistoryEvent> getHistory() {
-        List<HistoryEvent> result = new ArrayList<>(history);
-        Collections.reverse(result);
-        return result;
+        return historyRepo.findTop200ByOrderByIdDesc().stream()
+                .map(e -> new HistoryEvent(e.getTime(), e.getStatus(), e.getMessage()))
+                .toList();
     }
 }
