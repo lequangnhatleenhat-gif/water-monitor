@@ -644,10 +644,15 @@ void sendWebStatus() {
   body["appliedRevision"] = sample.applied;
   String payload;
   serializeJson(body, payload);
-  NetworkClientSecure client;
-  client.useBuiltinCACertBundle();
-  client.setHandshakeTimeout(12);
-  HTTPClient http;
+  static NetworkClientSecure client;
+  static HTTPClient http;
+  static bool initialized = false;
+  if (!initialized) {
+    client.useBuiltinCACertBundle();
+    client.setHandshakeTimeout(12);
+    http.setReuse(true);
+    initialized = true;
+  }
   http.setConnectTimeout(5000);
   http.setTimeout(12000);
   if (!http.begin(client, WEB_STATUS_URL)) return;
@@ -679,6 +684,7 @@ void sendWebStatus() {
       Serial.printf("WEB CONTROL mode=%s water=%.1f tilt=%.1f revision=%lld\n", mode, water, tilt, (long long)revision);
     } else Serial.println("WEB: invalid command response; giu cau hinh an toan");
   }
+  if (code <= 0) client.stop();
   http.end();
 }
 
