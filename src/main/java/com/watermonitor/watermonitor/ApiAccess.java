@@ -13,15 +13,12 @@ import java.security.MessageDigest;
 @Configuration
 public class ApiAccess implements WebMvcConfigurer, HandlerInterceptor {
     private final String deviceKey;
-    private final String adminKey;
 
-    public ApiAccess(@Value("${water.device-key}") String deviceKey,
-                     @Value("${water.admin-key}") String adminKey) {
-        if (deviceKey.length() < 32 || adminKey.length() < 32 || deviceKey.equals(adminKey)) {
-            throw new IllegalArgumentException("WATER_DEVICE_KEY and WATER_ADMIN_KEY must be distinct, at least 32 characters");
+    public ApiAccess(@Value("${water.device-key}") String deviceKey) {
+        if (deviceKey.length() < 32) {
+            throw new IllegalArgumentException("WATER_DEVICE_KEY must be at least 32 characters");
         }
         this.deviceKey = deviceKey;
-        this.adminKey = adminKey;
     }
 
     @Override
@@ -40,8 +37,7 @@ public class ApiAccess implements WebMvcConfigurer, HandlerInterceptor {
         boolean read = "GET".equals(request.getMethod());
         boolean allowed = (read && (path.equals("/api/status") || path.equals("/api/history") || path.equals("/api/health")))
                 || (path.equals("/api/status") && "POST".equals(request.getMethod()) && matches(deviceKey, request.getHeader("X-Device-Key")))
-                || (path.equals("/api/control") && matches(adminKey, request.getHeader("X-Admin-Key")))
-                || (path.equals("/api/control") && read && matches(deviceKey, request.getHeader("X-Device-Key")));
+                || (path.equals("/api/control") && (read || "POST".equals(request.getMethod())));
         if (!allowed) {
             response.setStatus(401);
             response.setContentType("application/json");

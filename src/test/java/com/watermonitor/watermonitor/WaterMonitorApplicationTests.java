@@ -16,7 +16,6 @@ class WaterMonitorApplicationTests {
     @Autowired HistoryController controller;
     final HttpClient client = HttpClient.newHttpClient();
     static final String DEVICE = "test-device-key-01234567890123456789";
-    static final String ADMIN = "test-admin-key-012345678901234567890";
 
     HttpResponse<String> request(String method, String endpoint, String header, String key, String json) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/" + endpoint));
@@ -29,17 +28,17 @@ class WaterMonitorApplicationTests {
         return "{\"status\":\"SAFE\",\"waterLevel\":25,\"waterSensorOk\":true,\"tiltSensorOk\":true,\"pumpRunning\":" + pump + ",\"tiltX\":1.2,\"tiltY\":-0.5,\"appliedRevision\":" + revision + "}";
     }
 
-    @Test void authenticatedDeviceControlRoundTripPersistenceAndOffline() throws Exception {
+    @Test void publicControlAndAuthenticatedTelemetryRoundTrip() throws Exception {
         assertEquals(401, request("POST","status",null,null,sample(false,-1)).statusCode());
-        assertEquals(401, request("POST","status","X-Admin-Key",ADMIN,sample(false,-1)).statusCode());
-        assertEquals(401, request("POST","control","X-Device-Key",DEVICE,"{\"pumpMode\":\"ON\"}").statusCode());
-        assertEquals(401, request("GET","control",null,null,null).statusCode());
+        assertEquals(401, request("POST","status","X-Device-Key","wrong-key",sample(false,-1)).statusCode());
+        assertEquals(409, request("POST","control",null,null,"{\"pumpMode\":\"ON\"}").statusCode());
+        assertEquals(200, request("GET","control",null,null,null).statusCode());
         assertEquals(200, request("POST","status","X-Device-Key",DEVICE,sample(false,-1)).statusCode());
         assertEquals(400, request("POST","status","X-Device-Key",DEVICE,"{\"status\":\"INVALID\"}").statusCode());
         long before = settings.findById(1L).orElseThrow().revision;
-        assertEquals(400, request("POST","control","X-Admin-Key",ADMIN,"{\"pumpMode\":\"ON\",\"waterThreshold\":999}").statusCode());
+        assertEquals(400, request("POST","control",null,null,"{\"pumpMode\":\"ON\",\"waterThreshold\":999}").statusCode());
         assertEquals(before, settings.findById(1L).orElseThrow().revision, "Invalid payload must be atomic");
-        assertEquals(200, request("POST","control","X-Admin-Key",ADMIN,"{\"pumpMode\":\"ON\",\"waterThreshold\":80,\"tiltThreshold\":7}").statusCode());
+        assertEquals(200, request("POST","control",null,null,"{\"pumpMode\":\"ON\",\"waterThreshold\":80,\"tiltThreshold\":7}").statusCode());
         var pending = controller.getStatus();
         assertFalse(pending.pumpRunning(), "Sending ON must not fabricate actual relay state");
         assertTrue(pending.controlPending());

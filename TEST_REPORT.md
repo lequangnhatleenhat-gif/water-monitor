@@ -69,3 +69,7 @@ Khóa người điều khiển nằm ở .env.local (không đưa lên Git); đ�
 Người dùng xác nhận đã nghe relay đóng/ngắt ở lượt trước, sau đó xác nhận đã cấp điện để thử bơm.
 Đã gửi ON revision 9 và nhận telemetry relay ON; gửi OFF revision 10 và nhận relay OFF; trả AUTO revision 11.
 Chưa có xác nhận quan sát bơm chảy nước từ người dùng.
+
+## Cập nhật theo yêu cầu chủ dự án
+
+Đã bỏ khóa điều khiển web và yêu cầu X-Admin-Key. GET/POST /api/control công khai; người có link có thể điều khiển. POST /api/status vẫn yêu cầu khóa ESP32. Không cần nạp lại chip cho thay đổi này.

@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 const base = 'https://water-monitor-cgci.onrender.com';
-const env = Object.fromEntries(fs.readFileSync(new URL('../.env.local', import.meta.url), 'utf8').trim().split(/\r?\n/).map(line => { const i = line.indexOf('='); return [line.slice(0,i), line.slice(i+1)]; }));
 const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms));
 const results = [];
 function record(step, data) { const item={time:new Date().toISOString(),step,...data}; results.push(item); console.log(JSON.stringify(item)); }
-async function api(path, payload, key) {
-  const res = await fetch(base + '/api/' + path, {method: payload ? 'POST' : 'GET', headers: {...(payload ? {'Content-Type':'application/json'} : {}),...(key ? {'X-Admin-Key':key} : {})},body:payload ? JSON.stringify(payload) : undefined,signal:AbortSignal.timeout(15000)});
+async function api(path, payload) {
+  const res = await fetch(base + '/api/' + path, {method: payload ? 'POST' : 'GET', headers: {...(payload ? {'Content-Type':'application/json'} : {})},body:payload ? JSON.stringify(payload) : undefined,signal:AbortSignal.timeout(15000)});
   if (!res.ok) throw Error(path + ' HTTP ' + res.status);
   return res.json();
 }
@@ -15,7 +14,7 @@ async function untilStatus(predicate, ms=45000) {
   throw Error('Timed out waiting for device confirmation');
 }
 async function setControl(payload) {
-  const command=await api('control',payload,env.WATER_ADMIN_KEY);
+  const command=await api('control',payload);
   const status=await untilStatus(s=>s.connected && s.appliedRevision===command.revision);
   return {command,status};
 }
@@ -31,15 +30,13 @@ try {
   record('backend-ready',health);
   baseline=await untilStatus(s=>s.connected && s.waterSensorOk && s.tiltSensorOk,30000);
   record('device-online',baseline);
-  const reject=await fetch(base+'/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pumpMode:'ON'})});
-  if(reject.status!==401)throw Error('Unauthenticated control was not rejected');
-  record('unauthenticated-control-rejected',{http:reject.status});
+  record('public-control-readable',await api('control'));
   changed=true;
   const test=await setControl({pumpMode:'AUTO',waterThreshold:71,tiltThreshold:6});
   record('threshold-command-confirmed',test);
   if(process.argv.includes('--allow-relay')) {
     try {
-      const command=await api('control',{pumpMode:'ON'},env.WATER_ADMIN_KEY);
+      const command=await api('control',{pumpMode:'ON'});
       const status=await untilStatus(s=>s.connected && s.appliedRevision===command.revision && s.pumpRunning===true,15000);
       record('relay-on-confirmed',{command,status});
       await sleep(1000);

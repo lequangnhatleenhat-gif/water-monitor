@@ -160,11 +160,10 @@ export default function App() {
   const [waterInput, setWaterInput] = useState(70)
   const [tiltInput, setTiltInput] = useState(5)
   const [saving, setSaving] = useState(false)
-  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem('wm_admin_key') || '')
   const [controlMessage, setControlMessage] = useState('')
   const inputsDirty = useRef(false)
   const pollBusy = useRef(false)
-  useEffect(() => { sessionStorage.setItem('wm_admin_key', adminKey) }, [adminKey])
+  useEffect(() => { sessionStorage.removeItem('wm_admin_key') }, [])
   const soundRef = useRef(soundOn)
   soundRef.current = soundOn
 
@@ -247,7 +246,6 @@ export default function App() {
 
   async function sendControl(payload) {
     if (saving) return
-    if (!adminKey.trim()) { setControlMessage('Nhập khóa điều khiển trước khi gửi lệnh.'); return }
     setSaving(true)
     setControlMessage('Đang gửi lệnh…')
     const abort = new AbortController()
@@ -255,11 +253,11 @@ export default function App() {
     try {
       const res = await fetch('/api/control', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.trim() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: abort.signal
       })
-      if (!res.ok) throw new Error(res.status === 401 ? 'Khóa điều khiển không đúng.' : res.status === 409 ? 'ESP32 chưa online hoặc cảm biến nước chưa sẵn sàng.' : 'Không lưu được lệnh (' + res.status + ').')
+      if (!res.ok) throw new Error(res.status === 409 ? 'ESP32 chưa online hoặc cảm biến nước chưa sẵn sàng.' : 'Không lưu được lệnh (' + res.status + ').')
       const updated = await res.json()
       inputsDirty.current = false
       setWaterInput(updated.waterThreshold)
@@ -562,10 +560,6 @@ export default function App() {
                   {!connected || statusData.pumpRunning == null ? 'CHƯA XÁC NHẬN' : statusData.pumpRunning ? 'RELAY ĐANG BẬT' : 'RELAY ĐANG TẮT'}
                 </span>
               </div>
-              <label className="control-key">
-                <span>Khóa điều khiển</span>
-                <input type="password" autoComplete="off" value={adminKey} onChange={e => setAdminKey(e.target.value)} placeholder="Nhập khóa quản trị" />
-              </label>
               <p className="control-note">Bật/tắt tay tối đa 2 phút; mất kết nối sẽ trở về tự động. Trạng thái relay do ESP32 báo, chưa xác nhận dòng nước thực tế.</p>
               <p className="control-note" role="status">{statusData.controlPending ? 'Chờ ESP32 nhận cấu hình' : 'ESP32 đã nhận cấu hình'}{controlMessage ? ' · ' + controlMessage : ''}</p>
               <div className="mode-group">

@@ -21,7 +21,7 @@ Không dùng setInsecure().
 
 Docker tự build React rồi đóng gói Spring Boot Java 21.
 Cần SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD,
-WATER_DEVICE_KEY và WATER_ADMIN_KEY (hai khóa khác nhau, ít nhất 32 ký tự).
+WATER_DEVICE_KEY (ít nhất 32 ký tự).
 Dùng Session pooler trong Supabase Connect để hỗ trợ IPv4; URL có dạng
 jdbc:postgresql://HOST:5432/postgres?sslmode=require. Lấy username chính xác từ Connect.
 Không ghi mật khẩu vào mã nguồn. Mật khẩu cũ từng xuất hiện trong lịch sử Git cần được chủ dự án đổi.
@@ -30,7 +30,7 @@ Không ghi mật khẩu vào mã nguồn. Mật khẩu cũ từng xuất hiện 
 
 ESP32 POST /api/status mỗi khoảng 2 giây với X-Device-Key, gửi mực nước, tình trạng cảm biến,
 góc nghiêng, trạng thái GPIO relay và appliedRevision. Server trả JSON cấu hình cùng revision.
-Web POST /api/control dùng X-Admin-Key. Nhập khóa quản trị vào ô trên web; chỉ lưu trong sessionStorage của tab.
+Web POST /api/control không yêu cầu khóa theo lựa chọn của chủ dự án. Ai có link đều có thể gửi lệnh điều khiển. Khóa riêng của ESP32 vẫn bảo vệ việc gửi dữ liệu.
 /api/status, /api/history, /api/health là các API đọc công khai; /api/health trả protocol=2.
 Ngưỡng và cấu hình lưu trong PostgreSQL. Lệnh tay ON/OFF hết hạn sau 2 phút.
 Mất phản hồi server trên 15 giây: chip về AUTO, vẫn giữ ngưỡng mới nhất.
