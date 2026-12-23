@@ -62,5 +62,3 @@ try {
   fs.mkdirSync(new URL('../target/',import.meta.url),{recursive:true});
   fs.writeFileSync(new URL('../target/live-verification.json',import.meta.url),JSON.stringify(results,null,2));
 }
-
-

@@ -7,7 +7,7 @@
 - Đã nạp firmware mới và bản tối ưu giữ kết nối HTTPS; esptool xác minh dữ liệu ghi thành công.
 - Chip dùng mạng test Xiaomi 13 ở 2,4 GHz. Mạng cũ XETUHANH1 và mật khẩu được giữ trong secrets.h, chưa đổi trở lại.
 - Cuối lượt test: connected=true, pumpMode=AUTO, waterThreshold=70, tiltThreshold=5, pumpRunning=false,
-  revision=8, appliedRevision=8, controlPending=false.
+  revision=11, appliedRevision=11, controlPending=false.
 
 ## Đã kiểm tra thực tế
 
@@ -63,3 +63,9 @@ Không cần khôi phục firmware cũ để dùng lại mạng cũ. Khi ngườ
 đổi USE_ORIGINAL_WIFI từ 0 sang 1 trong firmware/water_monitor/water_monitor.ino,
 biên dịch và nạp lại. Vẫn giữ giao thức web mới và các bản sửa.
 Khóa người điều khiển nằm ở .env.local (không đưa lên Git); đã điền vào phiên web đang mở.
+
+## Lượt bật ngắn sau khi người dùng cấp điện cho bơm
+
+Người dùng xác nhận đã nghe relay đóng/ngắt ở lượt trước, sau đó xác nhận đã cấp điện để thử bơm.
+Đã gửi ON revision 9 và nhận telemetry relay ON; gửi OFF revision 10 và nhận relay OFF; trả AUTO revision 11.
+Chưa có xác nhận quan sát bơm chảy nước từ người dùng.
