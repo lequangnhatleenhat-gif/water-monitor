@@ -794,3 +794,7 @@ body.dark .pill-btn.active {
     color: #38bdf8;
   }
 }
+
+.control-key { display: grid; gap: 6px; font-size: 13px; }
+.control-key input { width: 100%; padding: 9px; border: 1px solid #a6bacb; border-radius: 8px; background: var(--surface); color: var(--text); }
+.control-note { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 8px 0; }

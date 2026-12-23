@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 const STATUS_POLL_MS = 2000
 const HISTORY_POLL_MS = 5000
-const REQUEST_TIMEOUT_MS = 3000
+const REQUEST_TIMEOUT_MS = 8000
 const MAX_CHART_POINTS = 24
 
 const clockFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -160,6 +160,11 @@ export default function App() {
   const [waterInput, setWaterInput] = useState(70)
   const [tiltInput, setTiltInput] = useState(5)
   const [saving, setSaving] = useState(false)
+  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem('wm_admin_key') || '')
+  const [controlMessage, setControlMessage] = useState('')
+  const inputsDirty = useRef(false)
+  const pollBusy = useRef(false)
+  useEffect(() => { sessionStorage.setItem('wm_admin_key', adminKey) }, [adminKey])
   const soundRef = useRef(soundOn)
   soundRef.current = soundOn
 
@@ -190,6 +195,8 @@ export default function App() {
     }
 
     async function pollStatus() {
+      if (pollBusy.current) return
+      pollBusy.current = true
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
       try {
@@ -200,6 +207,10 @@ export default function App() {
 
         if (data) {
           setStatusData(data)
+          if (!inputsDirty.current) {
+            setWaterInput(data.waterThreshold)
+            setTiltInput(data.tiltThreshold)
+          }
           if (data.connected === true) {
             const nowStr = formatNow(timeOnlyFormatter)
             setLastUpdated(nowStr)
@@ -218,6 +229,7 @@ export default function App() {
         }
       } finally {
         clearTimeout(timer)
+        pollBusy.current = false
       }
     }
 
@@ -234,24 +246,30 @@ export default function App() {
   }, [])
 
   async function sendControl(payload) {
+    if (saving) return
+    if (!adminKey.trim()) { setControlMessage('Nhập khóa điều khiển trước khi gửi lệnh.'); return }
     setSaving(true)
+    setControlMessage('Đang gửi lệnh…')
+    const abort = new AbortController()
+    const timeout = setTimeout(() => abort.abort(), 10000)
     try {
       const res = await fetch('/api/control', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.trim() },
+        body: JSON.stringify(payload),
+        signal: abort.signal
       })
-      if (res.ok) {
-        const updated = await res.json()
-        setStatusData((prev) => ({
-          ...prev,
-          pumpMode: updated.pumpMode,
-          waterThreshold: updated.waterThreshold,
-          tiltThreshold: updated.tiltThreshold,
-          pumpRunning: updated.pumpMode === 'ON' ? true : updated.pumpMode === 'OFF' ? false : prev.pumpRunning
-        }))
-      }
+      if (!res.ok) throw new Error(res.status === 401 ? 'Khóa điều khiển không đúng.' : res.status === 409 ? 'ESP32 chưa online hoặc cảm biến nước chưa sẵn sàng.' : 'Không lưu được lệnh (' + res.status + ').')
+      const updated = await res.json()
+      inputsDirty.current = false
+      setWaterInput(updated.waterThreshold)
+      setTiltInput(updated.tiltThreshold)
+      setStatusData(prev => ({ ...prev, ...updated, controlPending: true }))
+      setControlMessage('Đã lưu lệnh. Chờ ESP32 xác nhận.')
+    } catch (error) {
+      setControlMessage(error.name === 'AbortError' ? 'Hết thời gian chờ; kiểm tra trạng thái trước khi thử lại.' : error.message)
     } finally {
+      clearTimeout(timeout)
       setSaving(false)
     }
   }
@@ -365,6 +383,7 @@ export default function App() {
             <button
               type="button"
               className="alert-action-btn"
+              disabled={saving || !statusData.waterSensorOk}
               onClick={() => sendControl({ pumpMode: 'ON' })}
             >
               Bật bơm ngay
@@ -460,7 +479,7 @@ export default function App() {
         {/* HÀNG 2: BENTO 2 CỘT (TRÁI: BIỂU ĐỒ + LỊCH SỬ | PHẢI: ĐIỀU KHIỂN + NGƯỠNG + THỐNG KÊ) */}
         <section className="bento-main">
           <div className="bento-left">
-            <article className="card panel-card" id="sec-history">
+            <article className="card panel-card" id="sec-chart">
               <div className="panel-head">
                 <h3>BIỂU ĐỒ MỰC NƯỚC</h3>
                 <div className="chart-legend">
@@ -540,15 +559,21 @@ export default function App() {
               <div className="control-head">
                 <h3>ĐIỀU KHIỂN MÁY BƠM</h3>
                 <span className={`status-text ${statusData.pumpRunning ? 'flood' : 'offline'}`}>
-                  {statusData.pumpRunning ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                  {!connected || statusData.pumpRunning == null ? 'CHƯA XÁC NHẬN' : statusData.pumpRunning ? 'RELAY ĐANG BẬT' : 'RELAY ĐANG TẮT'}
                 </span>
               </div>
+              <label className="control-key">
+                <span>Khóa điều khiển</span>
+                <input type="password" autoComplete="off" value={adminKey} onChange={e => setAdminKey(e.target.value)} placeholder="Nhập khóa quản trị" />
+              </label>
+              <p className="control-note">Bật/tắt tay tối đa 2 phút; mất kết nối sẽ trở về tự động. Trạng thái relay do ESP32 báo, chưa xác nhận dòng nước thực tế.</p>
+              <p className="control-note" role="status">{statusData.controlPending ? 'Chờ ESP32 nhận cấu hình' : 'ESP32 đã nhận cấu hình'}{controlMessage ? ' · ' + controlMessage : ''}</p>
               <div className="mode-group">
                 {['AUTO', 'ON', 'OFF'].map((mode) => (
                   <button
                     key={mode}
                     type="button"
-                    disabled={saving}
+                    disabled={saving || (mode === 'ON' && (!connected || !statusData.waterSensorOk))}
                     className={`mode-btn ${statusData.pumpMode === mode ? 'active' : ''}`}
                     onClick={() => sendControl({ pumpMode: mode })}
                   >
@@ -573,7 +598,7 @@ export default function App() {
                     min="10"
                     max="95"
                     value={waterInput}
-                    onChange={(e) => setWaterInput(e.target.value)}
+                    onChange={(e) => { inputsDirty.current = true; setWaterInput(e.target.value) }}
                   />
                 </label>
                 <label>
@@ -583,7 +608,7 @@ export default function App() {
                     min="1"
                     max="45"
                     value={tiltInput}
-                    onChange={(e) => setTiltInput(e.target.value)}
+                    onChange={(e) => { inputsDirty.current = true; setTiltInput(e.target.value) }}
                   />
                 </label>
                 <button type="submit" className="save-btn" disabled={saving}>
