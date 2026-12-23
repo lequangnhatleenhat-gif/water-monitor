@@ -17,7 +17,7 @@
 #include <esp_task_wdt.h>
 
 // ================= WIFI =================
-#define USE_ORIGINAL_WIFI 0
+#define USE_ORIGINAL_WIFI 1
 #if USE_ORIGINAL_WIFI
 const char* ssid = ORIGINAL_WIFI_SSID;
 const char* pass = ORIGINAL_WIFI_PASSWORD;

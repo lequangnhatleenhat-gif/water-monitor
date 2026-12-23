@@ -73,3 +73,11 @@ Chưa có xác nhận quan sát bơm chảy nước từ người dùng.
 ## Cập nhật theo yêu cầu chủ dự án
 
 Đã bỏ khóa điều khiển web và yêu cầu X-Admin-Key. GET/POST /api/control công khai; người có link có thể điều khiển. POST /api/status vẫn yêu cầu khóa ESP32. Không cần nạp lại chip cho thay đổi này.
+
+## Kiểm tra sau deploy bỏ khóa và trả Wi-Fi cũ — 24/12/2026
+
+Giao diện public không còn ô khóa; GET/POST /api/control không yêu cầu khóa.
+Chip online qua Xiaomi 13 và xác nhận thay ngưỡng 71%/6 độ (revision 12), rồi khôi phục AUTO 70%/5 độ, relay tắt (revision 13, ack 13). Không bật bơm trong lượt này.
+Đã chuyển USE_ORIGINAL_WIFI=1, biên dịch và nạp thành công qua COM4; esptool xác minh dữ liệu ghi.
+Serial xác nhận chip tìm XETUHANH1, hiệu chuẩn cảm biến thành công. Chưa kết nối được Wi-Fi cũ do hotspot đó chưa có tại nơi test; cần bật XETUHANH1 ở 2,4 GHz với mật khẩu cũ để chip tự online.
+Bản firmware vẫn dùng server water-monitor-cgci.onrender.com và giữ toàn bộ chức năng web–chip mới.
