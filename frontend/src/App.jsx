@@ -160,6 +160,7 @@ export default function App() {
   const [waterInput, setWaterInput] = useState(70)
   const [tiltInput, setTiltInput] = useState(5)
   const [saving, setSaving] = useState(false)
+  const [serverReady, setServerReady] = useState(false)
   const [controlMessage, setControlMessage] = useState('')
   const inputsDirty = useRef(false)
   const pollBusy = useRef(false)
@@ -206,6 +207,7 @@ export default function App() {
 
         if (data) {
           setStatusData(data)
+          setServerReady(true)
           if (!inputsDirty.current) {
             setWaterInput(data.waterThreshold)
             setTiltInput(data.tiltThreshold)
@@ -225,6 +227,7 @@ export default function App() {
       } catch {
         if (active) {
           setStatusData((prev) => ({ ...prev, connected: false }))
+          setServerReady(false)
         }
       } finally {
         clearTimeout(timer)
@@ -245,7 +248,7 @@ export default function App() {
   }, [])
 
   async function sendControl(payload) {
-    if (saving) return
+    if (!serverReady || saving) return
     setSaving(true)
     setControlMessage('Đang gửi lệnh…')
     const abort = new AbortController()
@@ -361,7 +364,7 @@ export default function App() {
       {!connected && (
         <div className="conn-banner" role="status">
           <span className="conn-dot" />
-          <span>Chưa kết nối với ESP32</span>
+          <span>{serverReady ? 'Chưa kết nối với ESP32' : 'Đang kết nối máy chủ… Dữ liệu trực tiếp sẽ hiện khi kết nối sẵn sàng.'}</span>
         </div>
       )}
 
@@ -561,13 +564,13 @@ export default function App() {
                 </span>
               </div>
               <p className="control-note">Bật/tắt tay tối đa 2 phút; mất kết nối sẽ trở về tự động. Trạng thái relay do ESP32 báo, chưa xác nhận dòng nước thực tế.</p>
-              <p className="control-note" role="status">{statusData.controlPending ? 'Chờ ESP32 nhận cấu hình' : 'ESP32 đã nhận cấu hình'}{controlMessage ? ' · ' + controlMessage : ''}</p>
+              <p className="control-note" role="status">{!serverReady ? 'Đang chờ kết nối máy chủ' : !connected ? 'Chưa có xác nhận từ ESP32' : statusData.controlPending ? 'Chờ ESP32 nhận cấu hình' : 'ESP32 đã nhận cấu hình'}{controlMessage ? ' · ' + controlMessage : ''}</p>
               <div className="mode-group">
                 {['AUTO', 'ON', 'OFF'].map((mode) => (
                   <button
                     key={mode}
                     type="button"
-                    disabled={saving || (mode === 'ON' && (!connected || !statusData.waterSensorOk))}
+                    disabled={!serverReady || saving || (mode === 'ON' && (!connected || !statusData.waterSensorOk))}
                     className={`mode-btn ${statusData.pumpMode === mode ? 'active' : ''}`}
                     onClick={() => sendControl({ pumpMode: mode })}
                   >
@@ -605,7 +608,7 @@ export default function App() {
                     onChange={(e) => { inputsDirty.current = true; setTiltInput(e.target.value) }}
                   />
                 </label>
-                <button type="submit" className="save-btn" disabled={saving}>
+                <button type="submit" className="save-btn" disabled={!serverReady || saving}>
                   Lưu
                 </button>
               </div>
