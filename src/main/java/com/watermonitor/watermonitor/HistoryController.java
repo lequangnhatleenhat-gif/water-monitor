@@ -26,6 +26,7 @@ public class HistoryController {
     private double tiltX;
     private double tiltY;
     private long appliedRevision = -1;
+    private Boolean actualBuzzerEnabled;
     private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     public HistoryController(HistoryEventRepository historyRepo, ControlSettingsRepository settingsRepo) {
@@ -35,14 +36,16 @@ public class HistoryController {
     }
 
     public record StatusRequest(String status, Double waterLevel, Boolean waterSensorOk,
-        Boolean tiltSensorOk, Boolean pumpRunning, Double tiltX, Double tiltY, Long appliedRevision) {}
+        Boolean tiltSensorOk, Boolean pumpRunning, Double tiltX, Double tiltY, Long appliedRevision,
+        Boolean buzzerEnabled) {}
     public record StatusResponse(boolean connected, String status, double waterLevel,
         boolean waterSensorOk, boolean tiltSensorOk, Boolean pumpRunning, double tiltX, double tiltY,
         String pumpMode, double waterThreshold, double tiltThreshold, long revision,
-        long appliedRevision, boolean controlPending, long manualUntilMillis) {}
-    public record ControlRequest(String pumpMode, Double waterThreshold, Double tiltThreshold) {}
+        long appliedRevision, boolean controlPending, long manualUntilMillis,
+        boolean buzzerEnabled, Boolean actualBuzzerEnabled) {}
+    public record ControlRequest(String pumpMode, Double waterThreshold, Double tiltThreshold, Boolean buzzerEnabled) {}
     public record ControlResponse(String pumpMode, double waterThreshold, double tiltThreshold,
-        long revision, long manualRemainingMs) {}
+        long revision, long manualRemainingMs, boolean buzzerEnabled) {}
     public record HistoryEvent(String time, String status, String message) {}
 
     private ControlSettings settings() {
@@ -60,7 +63,7 @@ public class HistoryController {
     }
     private ControlResponse command(ControlSettings s) {
         return new ControlResponse(s.pumpMode, s.waterThreshold, s.tiltThreshold, s.revision,
-            Math.max(0, s.manualUntilMillis - System.currentTimeMillis()));
+            Math.max(0, s.manualUntilMillis - System.currentTimeMillis()), !Boolean.FALSE.equals(s.buzzerEnabled));
     }
     private void require(boolean condition, String message) {
         if (!condition) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
@@ -100,6 +103,7 @@ public class HistoryController {
         tiltX = r.tiltX();
         tiltY = r.tiltY();
         appliedRevision = r.appliedRevision();
+        actualBuzzerEnabled = r.buzzerEnabled();
         lastSeenMillis = System.currentTimeMillis();
         return command(s);
     }
@@ -111,14 +115,15 @@ public class HistoryController {
         return new StatusResponse(online, currentStatus, currentWaterLevel,
             waterSensorOk, tiltSensorOk, online ? pumpRunning : null, tiltX, tiltY,
             s.pumpMode, s.waterThreshold, s.tiltThreshold, s.revision, appliedRevision,
-            !online || appliedRevision != s.revision, s.manualUntilMillis);
+            !online || appliedRevision != s.revision, s.manualUntilMillis,
+            !Boolean.FALSE.equals(s.buzzerEnabled), online ? actualBuzzerEnabled : null);
     }
     @GetMapping("/control")
     public synchronized ControlResponse getControl() { return command(settings()); }
 
     @PostMapping("/control")
     public synchronized ControlResponse updateControl(@RequestBody ControlRequest r) {
-        require(r != null && (r.pumpMode() != null || r.waterThreshold() != null || r.tiltThreshold() != null), "Empty control");
+        require(r != null && (r.pumpMode() != null || r.waterThreshold() != null || r.tiltThreshold() != null || r.buzzerEnabled() != null), "Empty control");
         String mode = r.pumpMode() == null ? null : r.pumpMode().toUpperCase(Locale.ROOT);
         require(mode == null || List.of("AUTO", "ON", "OFF").contains(mode), "Invalid pumpMode");
         require(r.waterThreshold() == null || valid(r.waterThreshold(), 10, 95), "Water threshold must be 10..95");
@@ -133,6 +138,7 @@ public class HistoryController {
         }
         if (r.waterThreshold() != null) s.waterThreshold = r.waterThreshold();
         if (r.tiltThreshold() != null) s.tiltThreshold = r.tiltThreshold();
+        if (r.buzzerEnabled() != null) s.buzzerEnabled = r.buzzerEnabled();
         s.revision++;
         settingsRepo.saveAndFlush(s);
         return command(s);

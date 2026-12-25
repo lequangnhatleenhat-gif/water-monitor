@@ -355,7 +355,7 @@ export default function App() {
                   <path d="m16 9 6 6M22 9l-6 6" />
                 )}
               </svg>
-              <span>{soundOn ? 'Loa: BẬT' : 'Loa: TẮT'}</span>
+              <span>{soundOn ? 'Âm web: BẬT' : 'Âm web: TẮT'}</span>
             </button>
           </div>
         </div>
@@ -556,6 +556,29 @@ export default function App() {
           </div>
 
           <div className="bento-right" id="sec-control">
+            <article className="card control-card">
+              <div className="control-head">
+                <h3>CÒI ESP32</h3>
+                <span className="threshold-now">
+                  {!connected || statusData.actualBuzzerEnabled == null ? 'CHƯA XÁC NHẬN' : statusData.actualBuzzerEnabled ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                </span>
+              </div>
+              <p className="control-note" role="status">
+                {!serverReady ? 'Đang chờ kết nối máy chủ.' : !connected ? 'ESP32 chưa kết nối.' : statusData.actualBuzzerEnabled == null ? 'Cần nạp firmware mới cho ESP32 để điều khiển còi.' : statusData.controlPending || statusData.actualBuzzerEnabled !== statusData.buzzerEnabled ? 'Chờ ESP32 xác nhận thay đổi.' : 'Đã xác nhận từ ESP32.'}
+              </p>
+              <p className="control-note">Tắt còi sẽ tắt âm báo tại thiết bị; đèn, cảnh báo trên web và điều khiển bơm vẫn hoạt động.</p>
+              <div className="mode-group">
+                {[true, false].map(enabled => (
+                  <button key={String(enabled)} type="button"
+                    disabled={!serverReady || !connected || saving || statusData.actualBuzzerEnabled == null}
+                    className={`mode-btn ${statusData.buzzerEnabled === enabled ? 'active' : ''}`}
+                    onClick={() => sendControl({ buzzerEnabled: enabled })}>
+                    {enabled ? 'Bật còi' : 'Tắt còi'}
+                  </button>
+                ))}
+              </div>
+              {controlMessage && <p className="control-note" role="status">{controlMessage}</p>}
+            </article>
             <article className="card control-card">
               <div className="control-head">
                 <h3>ĐIỀU KHIỂN MÁY BƠM</h3>

@@ -570,6 +570,7 @@ struct TelemetrySnapshot {
   bool flood = false;
   bool slide = false;
   bool pump = false;
+  bool buzzerEnabled = true;
   float water = 0;
   float x = 0;
   float y = 0;
@@ -577,6 +578,7 @@ struct TelemetrySnapshot {
 };
 struct RemoteSettings {
   bool valid = false;
+  bool buzzerEnabled = true;
   int mode = 0;
   float water = 70;
   float tilt = 5;
@@ -588,6 +590,7 @@ portMUX_TYPE exchangeMux = portMUX_INITIALIZER_UNLOCKED;
 TelemetrySnapshot telemetry;
 RemoteSettings remoteSettings;
 int remotePumpMode = 0;
+bool buzzerEnabled = true;
 int64_t appliedControlRevision = -1;
 
 void applyRemoteSettings() {
@@ -596,6 +599,7 @@ void applyRemoteSettings() {
   config = remoteSettings;
   portEXIT_CRITICAL(&exchangeMux);
   if (!config.valid) return;
+  buzzerEnabled = config.buzzerEnabled;
   WATER_ALARM_PERCENT = config.water;
   PUMP_OFF_PERCENT = config.water - 5.0f;
   ANGLE_LIMIT = config.tilt;
@@ -612,6 +616,7 @@ void publishTelemetry() {
   sample.flood = sample.waterOk && highWater;
   sample.slide = sample.tiltOk && landslide;
   sample.pump = pumpRunning;
+  sample.buzzerEnabled = buzzerEnabled;
   sample.water = sample.waterOk ? constrain(waterPercent, 0.0f, 100.0f) : 0;
   sample.x = sample.tiltOk ? deviationX : 0;
   sample.y = sample.tiltOk ? deviationY : 0;
@@ -639,6 +644,7 @@ void sendWebStatus() {
   body["waterSensorOk"] = sample.waterOk;
   body["tiltSensorOk"] = sample.tiltOk;
   body["pumpRunning"] = sample.pump;
+  body["buzzerEnabled"] = sample.buzzerEnabled;
   body["tiltX"] = sample.x;
   body["tiltY"] = sample.y;
   body["appliedRevision"] = sample.applied;
@@ -671,6 +677,7 @@ void sendWebStatus() {
         && isfinite(water) && water>=10 && water<=95 && isfinite(tilt) && tilt>=1 && tilt<=45 && revision>=0) {
       RemoteSettings config;
       config.valid = true;
+      config.buzzerEnabled = response["buzzerEnabled"] | true;
       config.mode = strcmp(mode,"ON")==0 ? 1 : strcmp(mode,"OFF")==0 ? 2 : 0;
       config.water = water;
       config.tilt = tilt;
@@ -896,7 +903,7 @@ void loop() {
   if (mpuError) {
     digitalWrite(LED_GREEN, LOW);
     digitalWrite(LED_RED, HIGH);
-    digitalWrite(BUZZER_PIN, HIGH);
+    digitalWrite(BUZZER_PIN, buzzerEnabled ? HIGH : LOW);
     return;
   }
 
@@ -970,7 +977,7 @@ void loop() {
 
         digitalWrite(LED_GREEN, LOW);
         digitalWrite(LED_RED, HIGH);
-        digitalWrite(BUZZER_PIN, HIGH);
+        digitalWrite(BUZZER_PIN, buzzerEnabled ? HIGH : LOW);
       }
     }
 
@@ -1100,7 +1107,7 @@ void loop() {
 
   digitalWrite(LED_GREEN, danger ? LOW : HIGH);
   digitalWrite(LED_RED, danger ? HIGH : LOW);
-  digitalWrite(BUZZER_PIN, danger ? HIGH : LOW);
+  digitalWrite(BUZZER_PIN, danger && buzzerEnabled ? HIGH : LOW);
 
   // ================= LCD =================
   if (now - lastLcdTime >= LCD_INTERVAL) {

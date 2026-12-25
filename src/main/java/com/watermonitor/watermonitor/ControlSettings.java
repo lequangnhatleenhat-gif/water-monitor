@@ -10,6 +10,7 @@ public class ControlSettings {
     public String pumpMode = "AUTO";
     public double waterThreshold = 70;
     public double tiltThreshold = 5;
+    public Boolean buzzerEnabled = true;
     public long revision = 0;
     public long manualUntilMillis = 0;
     public ControlSettings() {}
