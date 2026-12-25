@@ -3,6 +3,8 @@
 #include "secrets.h"
 #include <ArduinoJson.h>
 #include <time.h>
+#include <Preferences.h>
+#include "AlertReminderPolicy.h"
 
 #define BLYNK_PRINT Serial
 
@@ -116,6 +118,10 @@ unsigned long pumpWarningStartTime = 0;
 // 3 = Lu lut va sat lo
 // 4 = Loi cam bien
 int lastAlertState = 0;
+AlertReminderPolicy blynkReminder;
+Preferences notificationPrefs;
+struct NotificationBudget { uint32_t day = 0; uint32_t count = 0; } notificationBudget;
+bool notificationPrefsReady = false;
 
 // Trang thai gui len website
 String lastWebStatus = "";
@@ -503,20 +509,32 @@ void checkAndSendEvent() {
     currentState = 0;
   }
 
-  // Chi xu ly khi trang thai thay doi
-  if (currentState == lastAlertState) {
+  const unsigned long now = millis();
+  if (currentState == 0 || currentState == 4) {
+    blynkReminder.due(currentState, Blynk.connected(), now);
+    lastAlertState = currentState;
     return;
   }
-
-  // Khong gui Event khi Blynk chua ket noi
-  if (!Blynk.connected()) {
-    return;
+  if (!blynkReminder.due(currentState, Blynk.connected(), now)) return;
+  const time_t utc = time(nullptr);
+  if (utc < 1700000000) return;
+  if (!notificationPrefsReady) {
+    notificationPrefsReady = notificationPrefs.begin("wm-notify", false);
+    if (!notificationPrefsReady) return;
+    if (notificationPrefs.getBytesLength("budget") == sizeof(notificationBudget)) {
+      notificationPrefs.getBytes("budget", &notificationBudget, sizeof(notificationBudget));
+    }
   }
+  const uint32_t day = (uint32_t)(utc / 86400);
+  if (notificationBudget.day != day) { notificationBudget.day = day; notificationBudget.count = 0; }
+  if (notificationBudget.count >= 90) return;
+  ++notificationBudget.count;
+  if (notificationPrefs.putBytes("budget", &notificationBudget, sizeof(notificationBudget)) != sizeof(notificationBudget)) return;
 
   if (currentState == 1) {
     Blynk.logEvent(
       "canhbaolulut",
-      "CANH BAO: Muc nuoc vuot 70%!"
+      String("CANH BAO: Muc nuoc vuot ") + String(WATER_ALARM_PERCENT, 0) + "%!"
     );
 
     Serial.println("Da gui Event: LU LUT");
@@ -545,6 +563,8 @@ void checkAndSendEvent() {
     Serial.println("Trang thai tro lai an toan");
   }
 
+  blynkReminder.sent(now);
+  Serial.printf("BLYNK REMINDER %u/3 | budget=%lu/90\n", blynkReminder.sentCount, (unsigned long)notificationBudget.count);
   lastAlertState = currentState;
 }
 

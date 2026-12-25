@@ -5,6 +5,27 @@ const titles = {
   SAFE: 'Hệ thống trở lại an toàn'
 }
 
+export const ALERT_REMINDER_MS = 15000
+
+export function createAlertNotifier() {
+  let previous = null
+  let lastNotifiedAt = null
+  return {
+    next(data, now) {
+      if (!data.connected || !titles[data.status]) return null
+      if (data.status === 'SAFE' && (data.waterSensorOk === false || data.tiltSensorOk === false)) return null
+      let notification = alertTransition(previous, data)
+      if (!notification && data.status !== 'SAFE' && lastNotifiedAt !== null && now - lastNotifiedAt >= ALERT_REMINDER_MS) {
+        notification = alertTransition(null, data)
+        notification = { ...notification, title: 'Nhắc lại: ' + notification.title, reminder: true }
+      }
+      previous = data.status
+      if (notification) lastNotifiedAt = now
+      return notification
+    }
+  }
+}
+
 export function alertTransition(previous, data) {
   if (!data.connected || !titles[data.status] || previous === data.status) return null
   if (data.status === 'SAFE' && previous == null) return null

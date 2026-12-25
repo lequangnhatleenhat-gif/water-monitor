@@ -4,6 +4,10 @@ Thông báo trên web/app web iPhone trượt từ trên xuống khi trạng th�
 
 Email dùng Resend HTTP API qua HTTPS, không dùng Blynk hoặc SMTP bị chặn trên Render Free. Khi chưa cấu hình, tính năng email tắt và web vẫn hoạt động bình thường.
 
+Khi còn nguy hiểm, web đang hiển thị sẽ nhắc lại khoảng mỗi 15 giây, dùng dữ liệu vừa nhận trong vòng 8 giây. Không nhắc dựa trên dữ liệu cũ khi mất mạng, không tạo hàng loạt thông báo bù khi quay lại trang. Khi an toàn, dừng nhắc. Blynk gửi ngay khi bắt đầu đợt nguy hiểm rồi nhắc lại mỗi 60 giây, tối đa 3 lần tổng cộng cho đợt đó; chuyển giữa ngập/sạt lở/cả hai vẫn là cùng đợt. Trở lại an toàn mới đặt lại số lần. Có khoảng cách tối thiểu 5 giây giữa hai đợt để tránh spam khi cảm biến dao động. Firmware lưu giới hạn 90 sự kiện/ngày UTC vào ESP32 để không mất bộ đếm khi khởi động lại.
+
+Để Blynk hiện push khi đóng app: trong template, bật Notifications/Push cho cả `canhbaolulut`, `canhsatlo`, `lulu_satlo`, chọn người nhận và cho phép thông báo Blynk trong iPhone. Event Counter đặt 1; Limit Period không lớn hơn 1 phút nếu muốn nhận lần nhắc mỗi phút. Firmware gọi logEvent không chứng minh điện thoại đã nhận push; còn phụ thuộc kết nối, giới hạn Blynk và cài đặt tài khoản. Tắt còi ESP32 không tắt các thông báo này. Email vẫn theo giới hạn 10 phút mỗi loại, không gửi mỗi 15 giây.
+
 ## Cấu hình Render Environment
 
 | Biến | Giá trị |

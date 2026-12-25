@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AlertNotifications from './AlertNotifications.jsx'
-import { alertTransition } from './alertNotifications.js'
+import { createAlertNotifier } from './alertNotifications.js'
 
 const STATUS_POLL_MS = 2000
 const HISTORY_POLL_MS = 5000
@@ -165,7 +165,8 @@ export default function App() {
   const [serverReady, setServerReady] = useState(false)
   const [controlMessage, setControlMessage] = useState('')
   const [notifications, setNotifications] = useState([])
-  const previousAlert = useRef(null)
+  const alertNotifier = useRef(null)
+  if (!alertNotifier.current) alertNotifier.current = createAlertNotifier()
   const notificationId = useRef(0)
   const dismissNotification = useCallback(id => {
     setNotifications(items => items.filter(item => item.id !== id))
@@ -188,6 +189,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true
+    let latestAlert = null
+
+    function notify(data) {
+      if (document.visibilityState !== 'visible') return
+      const notification = alertNotifier.current.next(data, Date.now())
+      if (!notification) return
+      const item = { ...notification, id: ++notificationId.current, time: formatNow(timeOnlyFormatter) }
+      setNotifications(items => [item, ...items].slice(0, 4))
+      if (soundRef.current && data.status !== 'SAFE') playAlertBeep()
+    }
 
     async function fetchHistory() {
       try {
@@ -216,32 +227,24 @@ export default function App() {
         if (data) {
           setStatusData(data)
           setServerReady(true)
+          latestAlert = data.connected ? { data, receivedAt: Date.now() } : null
           if (!inputsDirty.current) {
             setWaterInput(data.waterThreshold)
             setTiltInput(data.tiltThreshold)
           }
           if (data.connected === true) {
             const nowStr = formatNow(timeOnlyFormatter)
-            const notification = alertTransition(previousAlert.current, data)
-            if (data.status !== 'SAFE' || (data.waterSensorOk && data.tiltSensorOk)) {
-              previousAlert.current = data.status
-            }
-            if (notification) {
-              const item = { ...notification, id: ++notificationId.current, time: nowStr }
-              setNotifications(items => [item, ...items].slice(0, 4))
-            }
+            notify(data)
             setLastUpdated(nowStr)
             if (data.waterSensorOk) {
               const level = Math.max(0, Math.min(100, Math.round(Number(data.waterLevel) || 0)))
               setChartPoints((prev) => [...prev.slice(-(MAX_CHART_POINTS - 1)), { time: nowStr, value: level }])
             }
-            if (notification && soundRef.current && data.status !== 'SAFE') {
-              playAlertBeep()
-            }
           }
         }
       } catch {
         if (active) {
+          latestAlert = null
           setStatusData((prev) => ({ ...prev, connected: false }))
           setServerReady(false)
         }
@@ -255,11 +258,15 @@ export default function App() {
     fetchHistory()
     const statusTimer = setInterval(pollStatus, STATUS_POLL_MS)
     const historyTimer = setInterval(fetchHistory, HISTORY_POLL_MS)
+    const reminderTimer = setInterval(() => {
+      if (latestAlert && Date.now() - latestAlert.receivedAt < REQUEST_TIMEOUT_MS) notify(latestAlert.data)
+    }, 1000)
 
     return () => {
       active = false
       clearInterval(statusTimer)
       clearInterval(historyTimer)
+      clearInterval(reminderTimer)
     }
   }, [])
 
