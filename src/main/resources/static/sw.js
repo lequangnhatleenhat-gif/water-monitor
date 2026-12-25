@@ -1,5 +1,5 @@
-const CACHE = 'wm-shell-79966cbd0098bbcd';
-const FILES = ["/assets/index-CICPDZmG.css","/assets/index-CS0W2n2g.js","/icon.svg","/index.html","/manifest.json"];
+const CACHE = 'wm-shell-d173d8c03d6817db';
+const FILES = ["/assets/index-D45NYis_.js","/assets/index-DOD7xcc5.css","/icon.svg","/index.html","/manifest.json"];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
 });

@@ -35,7 +35,7 @@ public class ApiAccess implements WebMvcConfigurer, HandlerInterceptor {
         response.setHeader("Cache-Control", "no-store");
         String path = request.getRequestURI();
         boolean read = "GET".equals(request.getMethod());
-        boolean allowed = (read && (path.equals("/api/status") || path.equals("/api/history") || path.equals("/api/health")))
+        boolean allowed = (read && (path.equals("/api/status") || path.equals("/api/history") || path.equals("/api/health") || path.equals("/api/notifications/status")))
                 || (path.equals("/api/status") && "POST".equals(request.getMethod()) && matches(deviceKey, request.getHeader("X-Device-Key")))
                 || (path.equals("/api/control") && (read || "POST".equals(request.getMethod())));
         if (!allowed) {

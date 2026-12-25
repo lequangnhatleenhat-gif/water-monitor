@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import AlertNotifications from './AlertNotifications.jsx'
+import { alertTransition } from './alertNotifications.js'
 
 const STATUS_POLL_MS = 2000
 const HISTORY_POLL_MS = 5000
@@ -162,6 +164,12 @@ export default function App() {
   const [saving, setSaving] = useState(false)
   const [serverReady, setServerReady] = useState(false)
   const [controlMessage, setControlMessage] = useState('')
+  const [notifications, setNotifications] = useState([])
+  const previousAlert = useRef(null)
+  const notificationId = useRef(0)
+  const dismissNotification = useCallback(id => {
+    setNotifications(items => items.filter(item => item.id !== id))
+  }, [])
   const inputsDirty = useRef(false)
   const pollBusy = useRef(false)
   useEffect(() => { sessionStorage.removeItem('wm_admin_key') }, [])
@@ -214,12 +222,20 @@ export default function App() {
           }
           if (data.connected === true) {
             const nowStr = formatNow(timeOnlyFormatter)
+            const notification = alertTransition(previousAlert.current, data)
+            if (data.status !== 'SAFE' || (data.waterSensorOk && data.tiltSensorOk)) {
+              previousAlert.current = data.status
+            }
+            if (notification) {
+              const item = { ...notification, id: ++notificationId.current, time: nowStr }
+              setNotifications(items => [item, ...items].slice(0, 4))
+            }
             setLastUpdated(nowStr)
             if (data.waterSensorOk) {
               const level = Math.max(0, Math.min(100, Math.round(Number(data.waterLevel) || 0)))
               setChartPoints((prev) => [...prev.slice(-(MAX_CHART_POINTS - 1)), { time: nowStr, value: level }])
             }
-            if (soundRef.current && data.status !== 'SAFE') {
+            if (notification && soundRef.current && data.status !== 'SAFE') {
               playAlertBeep()
             }
           }
@@ -314,6 +330,7 @@ export default function App() {
 
   return (
     <div className={connected ? 'app' : 'app offline'}>
+      <AlertNotifications items={notifications} onDismiss={dismissNotification} />
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">

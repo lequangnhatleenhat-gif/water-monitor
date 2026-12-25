@@ -16,6 +16,7 @@ public class HistoryController {
     private static final long MANUAL_DURATION_MS = 120_000;
     private final HistoryEventRepository historyRepo;
     private final ControlSettingsRepository settingsRepo;
+    private final AlertEmailService emailService;
     private String lastStatus = "";
     private long lastSeenMillis;
     private String currentStatus = "SAFE";
@@ -29,9 +30,11 @@ public class HistoryController {
     private Boolean actualBuzzerEnabled;
     private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
-    public HistoryController(HistoryEventRepository historyRepo, ControlSettingsRepository settingsRepo) {
+    public HistoryController(HistoryEventRepository historyRepo, ControlSettingsRepository settingsRepo, AlertEmailService emailService) {
         this.historyRepo = historyRepo;
         this.settingsRepo = settingsRepo;
+        this.emailService = emailService;
+        this.lastStatus = historyRepo.findFirstByOrderByIdDesc().map(HistoryEventEntity::getStatus).orElse("");
         if (!settingsRepo.existsById(1L)) settingsRepo.saveAndFlush(new ControlSettings());
     }
 
@@ -91,9 +94,15 @@ public class HistoryController {
                 case "BOTH" -> "Ngập và sạt lở";
                 default -> "An toàn";
             };
-            historyRepo.saveAndFlush(new HistoryEventEntity(
+            var event = historyRepo.saveAndFlush(new HistoryEventEntity(
                 LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(formatter), status, message));
             lastStatus = status;
+            try {
+                emailService.enqueue(event, r.waterLevel(), r.tiltX(), r.tiltY());
+            } catch (RuntimeException error) {
+                org.slf4j.LoggerFactory.getLogger(HistoryController.class)
+                    .warn("Could not queue email for event {}", event.getId());
+            }
         }
         currentStatus = status;
         currentWaterLevel = r.waterLevel();
@@ -152,5 +161,9 @@ public class HistoryController {
     public java.util.Map<String, String> health() {
         settingsRepo.count();
         return java.util.Map.of("status", "UP", "protocol", "2");
+    }
+    @GetMapping("/notifications/status")
+    public java.util.Map<String, Boolean> notificationStatus() {
+        return java.util.Map.of("emailConfigured", emailService.configured());
     }
 }

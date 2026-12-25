@@ -14,6 +14,7 @@ class WaterMonitorApplicationTests {
     @Autowired ControlSettingsRepository settings;
     @Autowired HistoryEventRepository history;
     @Autowired HistoryController controller;
+    @Autowired AlertEmailService emailService;
     final HttpClient client = HttpClient.newHttpClient();
     static final String DEVICE = "test-device-key-01234567890123456789";
 
@@ -47,7 +48,7 @@ class WaterMonitorApplicationTests {
         assertTrue(controller.getStatus().pumpRunning());
         assertFalse(controller.getStatus().controlPending());
         assertEquals(1.2, controller.getStatus().tiltX());
-        var restarted = new HistoryController(history,settings);
+        var restarted = new HistoryController(history,settings,emailService);
         assertEquals(80, restarted.getControl().waterThreshold());
         assertEquals(7, restarted.getControl().tiltThreshold());
         assertNull(restarted.getStatus().pumpRunning());
@@ -69,7 +70,7 @@ class WaterMonitorApplicationTests {
         assertEquals(200, request("POST","status","X-Device-Key",DEVICE,muted).statusCode());
         assertEquals(Boolean.FALSE, controller.getStatus().actualBuzzerEnabled());
         assertFalse(controller.getStatus().controlPending());
-        var afterMuteRestart = new HistoryController(history,settings);
+        var afterMuteRestart = new HistoryController(history,settings,emailService);
         assertFalse(afterMuteRestart.getControl().buzzerEnabled(), "Cau hinh coi phai duoc luu qua khoi dong lai");
         assertNull(afterMuteRestart.getStatus().actualBuzzerEnabled());
         assertEquals(200, request("POST","control",null,null,"{\"buzzerEnabled\":true}").statusCode());
@@ -81,6 +82,10 @@ class WaterMonitorApplicationTests {
         assertEquals(400, request("POST","control",null,null,"{}").statusCode());
         assertEquals(200, request("GET","health",null,null,null).statusCode());
         assertEquals(200, request("GET","history",null,null,null).statusCode());
+        var notificationStatus = request("GET","notifications/status",null,null,null);
+        assertEquals(200, notificationStatus.statusCode());
+        assertEquals("{\"emailConfigured\":false}", notificationStatus.body());
+        assertEquals(405, request("POST","notifications/status",null,null,"{}").statusCode());
         assertTrue(history.count()>0);
     }
 }
